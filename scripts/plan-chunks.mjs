@@ -26,24 +26,34 @@ if (!Number.isInteger(chunks) || chunks < 1) {
 }
 try {
   const inputProps = { film: id, quality: 1, scale: 1, captions: true, audio: false };
-  const serveUrl = await bundle({ entryPoint: path.resolve('src/index.ts'), publicDir: path.resolve('public') });
-  const chromiumOptions = { gl: 'angle' };
-  const composition = await selectComposition({ serveUrl, id, inputProps, chromiumOptions });
-  const total = composition.durationInFrames;
-  if (chunks > total) {
-    console.error(`--chunks ${chunks} exceeds the film's ${total} frames.`);
-    process.exit(2);
-  }
-  // Even split: the first (total % chunks) ranges get one extra frame. Ranges are contiguous and cover
-  // frames 0..total-1 exactly once.
-  const base = Math.floor(total / chunks);
-  const rem = total % chunks;
-  const ranges = [];
-  let from = 0;
-  for (let i = 0; i < chunks; i++) {
-    const len = base + (i < rem ? 1 : 0);
-    ranges.push({ index: i, label: String(i).padStart(2, '0'), from, to: from + len - 1 });
-    from += len;
+  // Remotion prints Chrome-download and bundling progress to stdout. The workflow captures this
+  // script's stdout as the chunk plan JSON, so send ALL incidental stdout to stderr during the
+  // work below and restore stdout only for the final JSON line.
+  const origWrite = process.stdout.write.bind(process.stdout);
+  process.stdout.write = (chunk, ...rest) => process.stderr.write(chunk, ...rest);
+  let ranges;
+  try {
+    const serveUrl = await bundle({ entryPoint: path.resolve('src/index.ts'), publicDir: path.resolve('public') });
+    const chromiumOptions = { gl: 'angle' };
+    const composition = await selectComposition({ serveUrl, id, inputProps, chromiumOptions });
+    const total = composition.durationInFrames;
+    if (chunks > total) {
+      console.error(`--chunks ${chunks} exceeds the film's ${total} frames.`);
+      process.exit(2);
+    }
+    // Even split: the first (total % chunks) ranges get one extra frame. Ranges are contiguous and cover
+    // frames 0..total-1 exactly once.
+    const base = Math.floor(total / chunks);
+    const rem = total % chunks;
+    ranges = [];
+    let from = 0;
+    for (let i = 0; i < chunks; i++) {
+      const len = base + (i < rem ? 1 : 0);
+      ranges.push({ index: i, label: String(i).padStart(2, '0'), from, to: from + len - 1 });
+      from += len;
+    }
+  } finally {
+    process.stdout.write = origWrite;
   }
   console.log(JSON.stringify(ranges));
 } catch (err) {
