@@ -1,0 +1,60 @@
+name: Henry Style Short — Fleet Render
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "stills = proof frames only, render = full picture render"
+        type: choice
+        options: [stills, render]
+        default: stills
+      name:
+        description: "render name (render mode)"
+        type: string
+        default: v1
+      frames:
+        description: "frames for stills mode (space separated)"
+        type: string
+        default: "15 300 700 1200"
+
+permissions:
+  contents: read
+
+jobs:
+  fleet:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install packages
+        run: npm ci
+      - name: Use software GL (no GPU on runners)
+        run: |
+          sed -i "s/gl: 'angle'/gl: 'swangle'/" scripts/render.mjs scripts/stills.mjs
+          sed -i "s/setChromiumOpenGlRenderer('angle')/setChromiumOpenGlRenderer('swangle')/" remotion.config.ts
+          grep -n "swangle" scripts/render.mjs scripts/stills.mjs remotion.config.ts
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Proof stills
+        if: inputs.mode == 'stills'
+        run: node scripts/stills.mjs ${{ inputs.frames }} --id Henry
+      - name: Full picture render
+        if: inputs.mode == 'render'
+        run: node scripts/render.mjs --id Henry --name ${{ inputs.name }}
+      - name: Upload stills
+        if: inputs.mode == 'stills'
+        uses: actions/upload-artifact@v4
+        with:
+          name: henry-stills
+          path: out/stills/
+          retention-days: 14
+      - name: Upload picture
+        if: inputs.mode == 'render'
+        uses: actions/upload-artifact@v4
+        with:
+          name: henry-picture-${{ inputs.name }}
+          path: out/henry/
+          retention-days: 14
