@@ -70,7 +70,7 @@ jobs:
       - name: Plan chunk ranges
         id: plan
         run: |
-          RANGES=$(node scripts/plan-chunks.mjs --id Henry --chunks 10)
+          RANGES=$(node scripts/plan-chunks.mjs --id Henry --chunks 20)
           echo "ranges=$RANGES" >> "$GITHUB_OUTPUT"
           echo "count=$(echo "$RANGES" | jq 'length')" >> "$GITHUB_OUTPUT"
           echo "Chunk plan: $RANGES"
@@ -82,7 +82,7 @@ jobs:
     timeout-minutes: 60
     strategy:
       fail-fast: false
-      max-parallel: 10
+      max-parallel: 20
       matrix:
         chunk: ${{ fromJson(needs.plan.outputs.ranges) }}
     steps:
